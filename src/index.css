@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --bg-app: #f7f8fa;
+    --bg-panel: #ffffff;
+    --bg-subtle: #f1f3f6;
+    --border-subtle: rgba(15, 23, 42, 0.08);
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #94a3b8;
+    --accent-cyan: #00b8b8;
+    --accent-pink: #fe2c55;
+  }
+
+  .dark {
+    --bg-app: #09090d;
+    --bg-panel: #111218;
+    --bg-subtle: #181a23;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --text-primary: #f4f4f6;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
+    --accent-cyan: #25f4ee;
+    --accent-pink: #fe2c55;
+  }
+
+  body {
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+}
+
+.panel-card {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+.subtle-surface {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.douyin-gradient-text {
+  background: linear-gradient(120deg, #25f4ee 0%, #68e0ff 42%, #fe2c55 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.douyin-btn-primary {
+  background: linear-gradient(135deg, #fe2c55 0%, #e11d48 100%);
+  color: #ffffff;
+  transition: transform 120ms ease, filter 150ms ease, box-shadow 150ms ease;
+}
+
+.douyin-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 8px 24px -6px rgba(254, 44, 85, 0.45);
+}
+
+.douyin-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}
