@@ -4,12 +4,15 @@ import {
   BarChart3,
   FileSearch,
   Flame,
+  Loader2,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react';
-import type { AuthStatus, SystemStatus, UserProfile } from '../lib/api';
+import type { SystemStatus, UserProfile } from '../lib/api';
+import type { Connection } from '../lib/connection';
 import { formatCount } from '../lib/format';
 import { StatCard } from '../components/StatCard';
 
@@ -17,7 +20,7 @@ export type NavTab = 'dashboard' | 'mirror' | 'breakdown' | 'search' | 'works' |
 
 interface DashboardPageProps {
   systemStatus: SystemStatus | null;
-  authStatus: AuthStatus | null;
+  connection: Connection;
   profile: UserProfile | null;
   onNavigate: (tab: NavTab) => void;
   onOpenOnboarding: () => void;
@@ -25,12 +28,12 @@ interface DashboardPageProps {
 
 export function DashboardPage({
   systemStatus,
-  authStatus,
+  connection,
   profile,
   onNavigate,
   onOpenOnboarding,
 }: DashboardPageProps) {
-  const ready = Boolean(systemStatus?.cliInstalled && authStatus?.loggedIn);
+  const { action, label } = connection;
 
   const cards: Array<{
     tab: NavTab;
@@ -104,14 +107,15 @@ export function DashboardPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {!ready ? (
+            {action !== 'ready' ? (
               <button
                 type="button"
                 onClick={onOpenOnboarding}
-                className="douyin-btn-primary inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold cursor-pointer"
+                disabled={action === 'wait'}
+                className="douyin-btn-primary inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold cursor-pointer disabled:cursor-wait"
               >
-                <QrCode className="h-4 w-4" />
-                {systemStatus?.cliInstalled ? '立即扫码登录' : '一键安装并登录'}
+                {action === 'wait' ? <Loader2 className="h-4 w-4 animate-spin" /> : action === 'retry' ? <RefreshCw className="h-4 w-4" /> : <QrCode className="h-4 w-4" />}
+                {action === 'install' ? '一键安装并登录' : action === 'login' ? '立即扫码登录' : action === 'retry' ? `${label} · 重新检测` : label}
               </button>
             ) : (
               <>

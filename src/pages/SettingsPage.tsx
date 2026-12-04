@@ -4,6 +4,7 @@ import {
   Database,
   LogOut,
   QrCode,
+  RefreshCw,
   Save,
   Settings,
   Sparkles,
@@ -11,11 +12,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, type AuthStatus, type SystemStatus } from '../lib/api';
+import type { Connection } from '../lib/connection';
 import { formatBytes } from '../lib/format';
 
 interface SettingsPageProps {
   systemStatus: SystemStatus | null;
   authStatus: AuthStatus | null;
+  connection: Connection;
   onRefreshSystem: () => Promise<void>;
   onOpenOnboarding: () => void;
 }
@@ -30,10 +33,12 @@ const AI_PRESETS = [
 export function SettingsPage({
   systemStatus,
   authStatus,
+  connection,
   onRefreshSystem,
   onOpenOnboarding,
 }: SettingsPageProps) {
-  const [cliPath, setCliPath] = useState(systemStatus?.config.cliPath || systemStatus?.cliPath || '');
+  const [pathDraft, setCliPath] = useState<string | null>(null);
+  const cliPath = pathDraft ?? systemStatus?.config.cliPath ?? '';
   const [baseUrl, setBaseUrl] = useState(systemStatus?.config.ai.baseUrl || 'https://api.deepseek.com/v1');
   const [model, setModel] = useState(systemStatus?.config.ai.model || 'deepseek-chat');
   const [apiKey, setApiKey] = useState('');
@@ -123,7 +128,7 @@ export function SettingsPage({
               authStatus?.loggedIn ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'
             }`}
           >
-            {authStatus?.loggedIn ? '已登录' : '未登录'}
+            {authStatus ? (authStatus.loggedIn ? '已登录' : '未登录') : connection.label}
           </span>
         </div>
 
@@ -139,19 +144,30 @@ export function SettingsPage({
             className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs outline-none focus:border-[#25F4EE]/60"
           />
           <p className="text-[11px] text-[var(--text-muted)]">
-            当前检测结果：{systemStatus?.cliPath || '未检测到'}（{systemStatus?.cliVersion || '未知版本'}）
+            当前检测结果：{systemStatus?.cliPath || connection.label}{systemStatus?.cliVersion && `（${systemStatus.cliVersion}）`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 pt-2">
           <button
             type="button"
-            onClick={onOpenOnboarding}
-            className="subtle-surface inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium hover:border-[#25F4EE]/50 cursor-pointer"
+            onClick={onRefreshSystem}
+            disabled={connection.action === 'wait'}
+            className="subtle-surface inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-60"
           >
-            <QrCode className="h-3.5 w-3.5 text-[#25F4EE]" />
-            打开安装/扫码登录向导
+            <RefreshCw className="h-3.5 w-3.5" />
+            重新检测
           </button>
+          {systemStatus && (
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              className="subtle-surface inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium hover:border-[#25F4EE]/50 cursor-pointer"
+            >
+              <QrCode className="h-3.5 w-3.5 text-[#25F4EE]" />
+              {systemStatus.cliInstalled ? '打开账号连接向导' : '打开安装向导'}
+            </button>
+          )}
 
           {authStatus?.loggedIn && (
             <button

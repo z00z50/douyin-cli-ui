@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
   FileSearch,
   Flame,
   LayoutDashboard,
+  Loader2,
   Moon,
   QrCode,
+  RefreshCw,
   Settings,
   Sun,
 } from 'lucide-react';
 import { api, type AuthStatus, type SystemStatus, type UserProfile } from './lib/api';
+import { describeConnection, type FailedCheck } from './lib/connection';
 import { OnboardingModal } from './components/OnboardingModal';
 import { DashboardPage, type NavTab } from './pages/DashboardPage';
 import { MirrorPage } from './pages/MirrorPage';
@@ -38,6 +41,9 @@ export default function App() {
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [failedCheck, setFailedCheck] = useState<FailedCheck>(null);
+  const checkId = useRef(0);
+  const autoRetried = useRef(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [pendingBreakdownInput, setPendingBreakdownInput] = useState<string | undefined>(undefined);
 
@@ -52,41 +58,55 @@ export default function App() {
   }, [darkMode]);
 
   const refreshAllStatus = useCallback(async () => {
+    const id = ++checkId.current;
+    const current = () => id === checkId.current;
+    setSystemStatus(null);
+    setAuthStatus(null);
+    setProfile(null);
+    setFailedCheck(null);
     try {
-      const sys = await api.getSystemStatus();
+      const sys = await api.getSystemStatus(false);
+      if (!current()) return;
       setSystemStatus(sys);
-      if (sys.cliInstalled) {
-        try {
-          const auth = await api.getAuthStatus();
-          setAuthStatus(auth);
-          if (auth.loggedIn) {
-            api.getProfile().then(setProfile).catch(() => {});
-          } else {
-            setProfile(null);
+      autoRetried.current = false;
+      if (!sys.cliInstalled) return;
+      // Reading the version can be slow; neither detection nor login should wait for it.
+      if (!sys.cliVersion) {
+        api.getSystemStatus().then((detail) => {
+          if (current() && detail.cliPath === sys.cliPath && detail.cliVersion) {
+            setSystemStatus({ ...sys, cliVersion: detail.cliVersion });
           }
-        } catch {
-          setAuthStatus({
-            loggedIn: false,
-            credentialStatus: 'unknown',
-            expiresAt: null,
-            tokenExpired: false,
-            reauthorizationRequired: true,
-            openId: null,
-          });
-          setProfile(null);
-        }
-      } else {
-        setAuthStatus(null);
-        setProfile(null);
+        }).catch(() => {});
       }
     } catch {
-      // backend still starting
+      if (current()) setFailedCheck('cli');
+      return;
+    }
+    try {
+      const auth = await api.getAuthStatus();
+      if (!current()) return;
+      setAuthStatus(auth);
+      if (auth.loggedIn) {
+        api.getProfile().then((p) => { if (current()) setProfile(p); }).catch(() => {});
+      }
+    } catch {
+      if (current()) setFailedCheck('auth');
     }
   }, []);
 
   useEffect(() => {
-    refreshAllStatus();
+    void refreshAllStatus();
+    return () => { ++checkId.current; };
   }, [refreshAllStatus]);
+
+  useEffect(() => {
+    if (failedCheck !== 'cli' || autoRetried.current) return;
+    const timer = window.setTimeout(() => {
+      autoRetried.current = true;
+      void refreshAllStatus();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [failedCheck, refreshAllStatus]);
 
   const handleInspectVideo = (videoId: string) => {
     setPendingBreakdownInput(videoId);
@@ -94,7 +114,10 @@ export default function App() {
   };
 
   const hasApiKey = Boolean(systemStatus?.config.ai.hasApiKey);
-  const isReady = Boolean(systemStatus?.cliInstalled && authStatus?.loggedIn);
+  const connection = describeConnection(systemStatus, authStatus, failedCheck);
+  const checking = connection.action === 'wait';
+  const retry = connection.action === 'retry';
+  const handleConnection = () => retry ? void refreshAllStatus() : setShowOnboarding(true);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
@@ -153,22 +176,23 @@ export default function App() {
         <div className="mt-4 pt-4 border-t border-[var(--border-subtle)] hidden md:block">
           <button
             type="button"
-            onClick={() => setShowOnboarding(true)}
-            className="w-full subtle-surface rounded-2xl p-3 text-left hover:border-[#25F4EE]/40 transition cursor-pointer"
+            onClick={handleConnection}
+            disabled={checking}
+            className="w-full subtle-surface rounded-2xl p-3 text-left hover:border-[#25F4EE]/40 transition cursor-pointer disabled:cursor-wait"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold truncate">
+              <span aria-live="polite" className="inline-flex items-center gap-1.5 text-xs font-semibold truncate">
                 <span
                   className={`h-2 w-2 rounded-full shrink-0 ${
-                    isReady ? 'bg-emerald-400' : systemStatus?.cliInstalled ? 'bg-amber-400' : 'bg-rose-400'
+                    connection.action === 'ready' ? 'bg-emerald-400' : checking ? 'bg-slate-400' : 'bg-amber-400'
                   }`}
                 />
-                {profile?.nickname || (isReady ? '已连接抖音账号' : systemStatus?.cliInstalled ? '点击扫码登录' : '点击安装 CLI')}
+                {profile?.nickname || connection.label}
               </span>
-              <QrCode className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+              {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" /> : retry ? <RefreshCw className="h-3.5 w-3.5 shrink-0" /> : <QrCode className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />}
             </div>
             <div className="mt-1 text-[10px] text-[var(--text-muted)] truncate">
-              {systemStatus?.cliVersion || 'douyin-open-cli 未连接'}
+              {retry ? '重新检测' : systemStatus?.cliVersion || (systemStatus?.cliInstalled ? 'douyin-open-cli 已安装' : 'douyin-open-cli')}
             </div>
           </button>
         </div>
@@ -179,10 +203,10 @@ export default function App() {
         {activeTab === 'dashboard' && (
           <DashboardPage
             systemStatus={systemStatus}
-            authStatus={authStatus}
+            connection={connection}
             profile={profile}
             onNavigate={setActiveTab}
-            onOpenOnboarding={() => setShowOnboarding(true)}
+            onOpenOnboarding={handleConnection}
           />
         )}
         {activeTab === 'mirror' && (
@@ -218,6 +242,7 @@ export default function App() {
           <SettingsPage
             systemStatus={systemStatus}
             authStatus={authStatus}
+            connection={connection}
             onRefreshSystem={refreshAllStatus}
             onOpenOnboarding={() => setShowOnboarding(true)}
           />
@@ -228,6 +253,7 @@ export default function App() {
         open={showOnboarding}
         systemStatus={systemStatus}
         authStatus={authStatus}
+        connection={connection}
         onClose={() => setShowOnboarding(false)}
         onSuccess={refreshAllStatus}
       />

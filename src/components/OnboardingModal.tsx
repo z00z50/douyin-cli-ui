@@ -11,11 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { api, type AuthStatus, type SystemStatus } from '../lib/api';
+import type { Connection } from '../lib/connection';
 
 interface OnboardingModalProps {
   open: boolean;
   systemStatus: SystemStatus | null;
   authStatus: AuthStatus | null;
+  connection: Connection;
   onClose?: () => void;
   onSuccess: () => Promise<void>;
 }
@@ -24,10 +26,12 @@ export function OnboardingModal({
   open,
   systemStatus,
   authStatus,
+  connection,
   onClose,
   onSuccess,
 }: OnboardingModalProps) {
-  const [customPath, setCustomPath] = useState(systemStatus?.config.cliPath || '');
+  const [pathDraft, setCustomPath] = useState<string | null>(null);
+  const customPath = pathDraft ?? systemStatus?.config.cliPath ?? '';
   const [installDir, setInstallDir] = useState('');
   const [installing, setInstalling] = useState(false);
   const [installLogs, setInstallLogs] = useState('');
@@ -165,14 +169,22 @@ export function OnboardingModal({
             )}
           </div>
 
-          {cliReady ? (
+          {!systemStatus ? (
+            <p role="status" className="mt-2 text-xs text-[var(--text-muted)]">
+              {connection.label}
+              {connection.action === 'retry' && (
+                <button type="button" onClick={onSuccess} className="ml-2 text-[#25F4EE] hover:underline">重新检测</button>
+              )}
+            </p>
+          ) : cliReady ? (
             <p className="mt-2 text-xs text-[var(--text-muted)] break-all">
               当前路径：{systemStatus?.cliPath}
             </p>
-          ) : (
+          ) : connection.action === 'install' && (
             <div className="mt-3 space-y-3">
               <p className="text-xs text-[var(--text-secondary)]">
                 未在系统 PATH 或默认目录找到官方 CLI。你可以一键安装，或直接填入已安装的程序路径。
+                <button type="button" onClick={onSuccess} disabled={installing} className="ml-2 text-[#25F4EE] hover:underline">重新检测</button>
               </p>
 
               <div className="flex flex-col sm:flex-row gap-2">
@@ -243,7 +255,14 @@ export function OnboardingModal({
           </div>
 
           <div className="mt-3">
-            {!qrUrl ? (
+            {!cliReady || !authStatus ? (
+              <p className="text-xs text-[var(--text-secondary)]">
+                {cliReady ? connection.label : '等待 CLI 就绪'}
+                {cliReady && connection.action === 'retry' && (
+                  <button type="button" onClick={onSuccess} className="ml-2 text-[#25F4EE] hover:underline">重新检测</button>
+                )}
+              </p>
+            ) : !qrUrl ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-[var(--text-secondary)]">
                   点击生成官方登录二维码，用抖音 App「扫一扫」确认授权即可。

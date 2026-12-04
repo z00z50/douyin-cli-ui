@@ -4,10 +4,11 @@ import { clearLocalData, getDataStats, getPublicConfig, saveConfig } from '../st
 
 export const systemRouter = Router();
 
-systemRouter.get('/status', async (_req, res) => {
+systemRouter.get('/status', async (req, res) => {
   try {
     const binPath = await findCliBinary();
-    const version = binPath ? await getCliVersion(binPath) : null;
+    const version = binPath && req.query.version !== '0' ? await getCliVersion(binPath) : null;
+    res.set('Cache-Control', 'no-store');
     res.json({
       ok: true,
       data: {

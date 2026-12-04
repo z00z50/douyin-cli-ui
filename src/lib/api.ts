@@ -196,7 +196,8 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getSystemStatus: () => request<SystemStatus>('/api/system/status'),
+  getSystemStatus: (includeVersion = true) =>
+    request<SystemStatus>(includeVersion ? '/api/system/status' : '/api/system/status?version=0'),
   installCli: (binDir?: string) =>
     request<{ cliInstalled: boolean; cliPath: string | null; cliVersion: string | null; logs: string }>(
       '/api/system/install',
